@@ -89,8 +89,8 @@ for gen in ['no_constraint'] :
         for bi, b in enumerate(batch_raw[field]):
             # b = batch_raw[field][bi].copy()
             # print(f"b shape: {b.shape}, b is None: {b is None}, b size: {b.size}")
-            if bi != 0:
-                continue
+            # if bi != 0:
+            #     continue
             data = file_mask_LR.e3t_0.copy()
 
             data = data.assign_coords(
@@ -184,14 +184,14 @@ def format_value_with_std(mean, std, precision=1):
     """Format value with compact scientific notation for small standard deviations"""
     mean_str = f"{mean:.{precision}f}"
 
-    # if std < 0.1:
-    #     std_str = f"{std:.1e}"
-    #     std_str = std_str.replace('e-0', 'e-')
-    # else:
-    #     std_str = f"{std:.{precision}f}"
+    if std < 0.1:
+        std_str = f"{std:.1e}"
+        std_str = std_str.replace('e-0', 'e-')
+    else:
+        std_str = f"{std:.{precision}f}"
 
-    # return f"{mean_str} $\\pm$ {std_str}"
-    return f"{mean_str}"
+    return f"{mean_str} $\\pm$ {std_str}"
+    # return f"{mean_str}"
 
 def create_latex_table(mean_df, std_df):
     # Define row order
@@ -219,8 +219,8 @@ def create_latex_table(mean_df, std_df):
                     ('DWbox', 'soce'), ('DWbox', 'toce'),
                     ('density_errors', 'density')]:
             mean_val = mean_df.loc[idx, col]
-            # std_val = std_df.loc[idx, col]
-            row_values.append(format_value_with_std(mean_val, None))
+            std_val = std_df.loc[idx, col]
+            row_values.append(format_value_with_std(mean_val, std_val))
 
         row = f"{row_names[idx]} & " + " & ".join(row_values) + " \\\\"
         latex.append(row)
@@ -239,5 +239,3 @@ def create_latex_table(mean_df, std_df):
 mean_pivot, std_pivot = create_pivot_with_stats(stats)
 latex_table = create_latex_table(mean_pivot, std_pivot)
 print(latex_table)
-
-# %%
