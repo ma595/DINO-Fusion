@@ -4,7 +4,7 @@ import torch
 import numpy as np
 import sys
 sys.path.append('../../Diffusion_Model/')
-from configs.base_config import TrainingConfig
+# from configs.base_config import TrainingConfig
 from utils import get_dataloader, TransformFields
 from data_analytics import get_transformed_data
 import matplotlib.pyplot as plt
@@ -497,75 +497,75 @@ def compute_density_tensor(batch, file_mask_LR):
     return density
 
 #%%
-if __name__ =='__main__' :
+# if __name__ =='__main__' :
 
-    config = TrainingConfig()
-    config.normalisation = '3-std'
-    config.data_file = '../../../DATA_DINOFusion/dino_1_4_degree_coarse_240125.tar'
-    train_dataloader = get_dataloader(config.data_file, batch_size=50,
-                                                fields=config.fields, normalisation='3-std', transform=True, shuffle=False, device='mps')
-    extractor = train_dataloader.get_transform().uncall
+#     config = TrainingConfig()
+#     config.normalisation = '3-std'
+#     config.data_file = '../../../DATA_DINOFusion/dino_1_4_degree_coarse_240125.tar'
+#     train_dataloader = get_dataloader(config.data_file, batch_size=50,
+#                                                 fields=config.fields, normalisation='3-std', transform=True, shuffle=False, device='mps')
+#     extractor = train_dataloader.get_transform().uncall
 
-    idt = iter(train_dataloader)
-    batch = next(idt)
-    #print(batch.shape)
+#     idt = iter(train_dataloader)
+#     batch = next(idt)
+#     #print(batch.shape)
 
-    file_mask_LR = xr.open_dataset("data/DINO_1deg_mesh_mask_david_renamed.nc").sel(time_counter=0)
-    mask = file_mask_LR.rename({"nav_lev":"depth","y":"nav_lat","x":"nav_lon"})
+#     file_mask_LR = xr.open_dataset("data/DINO_1deg_mesh_mask_david_renamed.nc").sel(time_counter=0)
+#     mask = file_mask_LR.rename({"nav_lev":"depth","y":"nav_lat","x":"nav_lon"})
 
-    batch_norm = get_transformed_data(batch, function=extractor)
+#     batch_norm = get_transformed_data(batch, function=extractor)
 
-#%%
-    density, zn0 = compute_density_tensor(batch_norm, mask)
-    density_np, zn0_np= compute_density(batch_norm, mask)
-    #grad = density.mean(dim=[-1, -2], keepdim=True)
-    #density[density != density] = 0
+# #%%
+#     density, zn0 = compute_density_tensor(batch_norm, mask)
+#     density_np, zn0_np= compute_density(batch_norm, mask)
+#     #grad = density.mean(dim=[-1, -2], keepdim=True)
+#     #density[density != density] = 0
 
-    #vertical_grad = density - torch.roll(density, -1, dims=1)
-    #dz = torch.tensor(mask.e3t_0.values, device='mps', dtype=torch.float32)
-    #vertical_grad = vertical_grad/dz
-    #vertical_grad[:,-1,:,:] = torch.zeros([8,vertical_grad.shape[2],vertical_grad.shape[3]], device='mps')
+#     #vertical_grad = density - torch.roll(density, -1, dims=1)
+#     #dz = torch.tensor(mask.e3t_0.values, device='mps', dtype=torch.float32)
+#     #vertical_grad = vertical_grad/dz
+#     #vertical_grad[:,-1,:,:] = torch.zeros([8,vertical_grad.shape[2],vertical_grad.shape[3]], device='mps')
 
 
 
-#%%
-    #compute mean density per z level for the training dataset
-    density_training = torch.zeros([1,36], device='mps')
-    nan_count = torch.zeros([1,36], device='mps')
-    BATCH_SIZE = 50
-    num_elt = 0
+# #%%
+#     #compute mean density per z level for the training dataset
+#     density_training = torch.zeros([1,36], device='mps')
+#     nan_count = torch.zeros([1,36], device='mps')
+#     BATCH_SIZE = 50
+#     num_elt = 0
     
-    for step, batch in enumerate(train_dataloader):
-        batch_norm = get_transformed_data(batch, function=extractor)
-        density = compute_density_tensor(batch_norm, mask)
-        print(density.nanmean(dim=[0, -1,-2])[0])
-        density_training = density_training + torch.nansum(density, dim=[0,-1, -2])
-        num_elt += BATCH_SIZE
-        if step ==0:
-            nan_count = torch.isnan(density[0,:,:,:]).sum(dim=(1,2))
+#     for step, batch in enumerate(train_dataloader):
+#         batch_norm = get_transformed_data(batch, function=extractor)
+#         density = compute_density_tensor(batch_norm, mask)
+#         print(density.nanmean(dim=[0, -1,-2])[0])
+#         density_training = density_training + torch.nansum(density, dim=[0,-1, -2])
+#         num_elt += BATCH_SIZE
+#         if step ==0:
+#             nan_count = torch.isnan(density[0,:,:,:]).sum(dim=(1,2))
 
-    N =  num_elt * 199 * 62 * torch.ones([1,36], device='mps') - nan_count * num_elt
+#     N =  num_elt * 199 * 62 * torch.ones([1,36], device='mps') - nan_count * num_elt
 
-    mean_density_train = density_training / N
-    mean_density_train[0, -1]= 0.0 #remove nan
+#     mean_density_train = density_training / N
+#     mean_density_train[0, -1]= 0.0 #remove nan
 
-    mean_dens = mean_density_train.cpu().numpy()
+#     mean_dens = mean_density_train.cpu().numpy()
 
-    plt.figure(figsize=(6, 8))
-    scatter = plt.scatter(np.zeros_like(mask.e3t_0.depth[:-1]), mask.e3t_0.depth[:-1], c=mean_dens[0, :-1], cmap="viridis", label="Mean Density")
-    #plt.scatter(mean_dens[0, :-1], , label="Mean Density")
-    plt.gca().invert_yaxis()  
-    plt.xlabel("Mean Density")
-    #plt.ylabel("Depth")
-    plt.title("Mean Density vs Depth")
-    plt.colorbar(scatter, label="Mean Density")
-    plt.grid(True, linestyle='--', alpha=0.7)
-    plt.legend()
-
-
-#%%
-# Save to text file
-    np.savetxt('mean_density_train.txt', mean_dens, fmt='%.6f')
+#     plt.figure(figsize=(6, 8))
+#     scatter = plt.scatter(np.zeros_like(mask.e3t_0.depth[:-1]), mask.e3t_0.depth[:-1], c=mean_dens[0, :-1], cmap="viridis", label="Mean Density")
+#     #plt.scatter(mean_dens[0, :-1], , label="Mean Density")
+#     plt.gca().invert_yaxis()  
+#     plt.xlabel("Mean Density")
+#     #plt.ylabel("Depth")
+#     plt.title("Mean Density vs Depth")
+#     plt.colorbar(scatter, label="Mean Density")
+#     plt.grid(True, linestyle='--', alpha=0.7)
+#     plt.legend()
 
 
-# %%
+# #%%
+# # Save to text file
+#     np.savetxt('mean_density_train.txt', mean_dens, fmt='%.6f')
+
+
+# # %%

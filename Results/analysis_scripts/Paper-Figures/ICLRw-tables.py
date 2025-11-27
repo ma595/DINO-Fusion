@@ -29,10 +29,13 @@ model_path = f'{home}/test-generate-img'#f'{home}/tav0h83b/'
 #     }
 
 # # Large generations
-path = {
-    'constraint' : f'{model_path}/inference/infesteps_1000/constraints_zero_mean_gradient_zero_mean/20250507-162633_clean',
-    'no_constraint' : f'{model_path}/inference/infesteps_1000/constraints_no_constraints/20250507-172217_clean'
-    }
+# path = {
+#     'constraint' : f'{model_path}/inference/infesteps_1000/constraints_zero_mean_gradient_zero_mean/20250507-162633_clean',
+#     'no_constraint' : f'{model_path}/inference/infesteps_1000/constraints_no_constraints/20250507-172217_clean'
+#     }
+
+path = {'no_constraint' : './Gorce-data/generated_npy_files/no_constraint_clean/'}
+
 
 bg = {'constraint' : [], 'no_constraint' : []}
 
@@ -41,15 +44,19 @@ for key, p in path.items() :
                  'soce' : np.load(p + '/soce.npy'),
                  'toce' : np.load(p + '/toce.npy')}
 
-data_file = f'{home}/DATA_DinoFusion/dino_1_4_degree_coarse_240125.tar'
-train_dataloader = get_dataloader(data_file, batch_size=8, transform=False, shuffle=True) #batch_size=200
-idt = iter(train_dataloader)
-batch = next(idt)
+# data_file = f'{home}/DATA_DinoFusion/dino_1_4_degree_coarse_240125.tar'
+# train_dataloader = get_dataloader(data_file, batch_size=8, transform=False, shuffle=True) #batch_size=200
+# idt = iter(train_dataloader)
+# batch = next(idt)
 
-for k in ['toce', 'soce', 'ssh'] :
-    batch[k] = batch.pop(f'{k}.npy')
+# for k in ['toce', 'soce', 'ssh'] :
+#     batch[k] = batch.pop(f'{k}.npy')
 
-file_mask_LR=xr.open_dataset("../data/DINO_1deg_mesh_mask_david_renamed.nc").sel(time_counter=0)
+
+# load mesh mask
+
+file_mask_LR = "./data/DINO_1deg_mesh_mask_david_renamed.nc"
+file_mask_LR=xr.open_dataset(file_mask_LR).sel(time_counter=0)
 file_mask_LR=file_mask_LR.rename({"nav_lev":"depth","y":"nav_lat","x":"nav_lon"})
 
 
@@ -75,18 +82,31 @@ stats = []
 metrics = {'BWbox' : partial(temperature_BWbox_metric, depth_box=1500),
            'DWbox' : partial(temperature_DWbox_metric, depth_box=1500)}
 
-for gen in ['no_constraint', 'constraint', 'data'] :
-    batch_raw =  batch if gen == 'data' else bg[gen]
+for gen in ['no_constraint'] :
+    batch_raw = bg[gen]
     for field in ['toce', 'soce'] :
-        for bi, b in  enumerate(batch_raw[field]) :
+        # for bi in range(batch_raw[field].shape[0]):
+        for bi, b in enumerate(batch_raw[field]):
+            # b = batch_raw[field][bi].copy()
+            # print(f"b shape: {b.shape}, b is None: {b is None}, b size: {b.size}")
+            # if bi != 0:
+            #     continue
             data = file_mask_LR.e3t_0.copy()
+
+            # Assign coordinates to data xr.DataArray from file_mask_LR xr.Dataset
+            data = data.assign_coords(
+                nav_lat = file_mask_LR['nav_lat'],
+                nav_lon = file_mask_LR['nav_lon'],
+            )
+
+            # print(f"data shape: {data.shape}, b shape after data creation: {b.shape}")
             data[:] = b
+            # print(f"data shape: {data.shape}, b shape after data creation: {b.shape}")
             base = {'source' : gen, 'index' : bi, 'field' : field}
             for key, f in metrics.items() :
                 stats.append(base | {'metric' : key , 'value' : f(data, file_mask_LR).item()})
 stats = pd.DataFrame(stats)
 stats
-
 # # Data distribution
 # sns.relplot(data=stats.query('source == "data"'), x='BWbox', y='DWbox',
 #             hue='index', col='field',facet_kws={'sharey': False, 'sharex': False})
@@ -124,21 +144,20 @@ def compute_density_error(batch, file_mask_LR) :
 
 
 
-densities_errors = compute_density_error(batch, file_mask_LR)
-
-
-densities_errors_constraint = compute_density_error(bg['constraint'], file_mask_LR)
+# densities_errors = compute_density_error(batch, file_mask_LR)
+# densities_errors_constraint = compute_density_error(bg['constraint'], file_mask_LR)
 densities_errors_no_constraint = compute_density_error(bg['no_constraint'], file_mask_LR)
-densities_errors_stats = {'data' : densities_errors, 'constraint' : densities_errors_constraint, 'no_constraint' : densities_errors_no_constraint}
+# densities_errors_stats = {'data' : densities_errors, 'constraint' : densities_errors_constraint, 'no_constraint' : densities_errors_no_constraint}
+densities_errors_stats = {'no_constraint' : densities_errors_no_constraint}
 for key, v in densities_errors_stats.items() :
-    df = pd.DataFrame({'index' : np.arange(densities_errors.shape[0]), 'value' : v})
+    df = pd.DataFrame({'index' : np.arange(densities_errors_no_constraint.shape[0]), 'value' : v})
     df['source'] = key
     df['metric'] ='density_errors'
     df['field'] = 'density'
     stats = pd.concat([stats, df])
 stats.pivot_table(index='source', columns=['metric', 'field'], values='value', aggfunc='std')
 stats.pivot_table(index='source', columns=['metric', 'field'], values='value')
-sns.histplot(data=stats.query('(metric == "density_errors") & (field=="density") & (source!="no_constraint")'), x='value', hue='source')#, col='field')
+# sns.histplot(data=stats.query('(metric == "density_errors") & (field=="density") & (source!="no_constraint")'), x='value', hue='source')#, col='field')
 
 stats.query('(metric == "density_errors") & (field=="density")')
 
@@ -157,6 +176,7 @@ def create_pivot_with_stats(stats_df):
                              values='value',
                              aggfunc='std')
 
+    breakpoint()
     return mean_pivot, std_pivot
 
 def format_value_with_std(mean, std, precision=1):
@@ -170,16 +190,15 @@ def format_value_with_std(mean, std, precision=1):
         std_str = f"{std:.{precision}f}"
 
     return f"{mean_str} $\\pm$ {std_str}"
+    # return f"{mean_str}"
 
 def create_latex_table(mean_df, std_df):
     # Define row order
-    row_order = ['data', 'no_constraint', 'constraint']
+    row_order = ['no_constraint']
 
     # Define row names mapping
     row_names = {
-        'data': 'Data',
-        'no_constraint': 'No Constraint',
-        'constraint': 'Constraint'
+        'no_constraint': 'No Constraint'
     }
 
     latex = [
@@ -219,5 +238,3 @@ def create_latex_table(mean_df, std_df):
 mean_pivot, std_pivot = create_pivot_with_stats(stats)
 latex_table = create_latex_table(mean_pivot, std_pivot)
 print(latex_table)
-
-# %%
