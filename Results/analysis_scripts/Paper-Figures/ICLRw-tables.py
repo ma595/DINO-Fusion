@@ -93,11 +93,10 @@ for gen in ['no_constraint'] :
             #     continue
             data = file_mask_LR.e3t_0.copy()
 
+            # Assign coordinates to data xr.DataArray from file_mask_LR xr.Dataset
             data = data.assign_coords(
-                {
-                    "nav_lat": (("nav_lat", "nav_lon"), file_mask_LR["nav_lat"].values),
-                    "nav_lon": (("nav_lat", "nav_lon"), file_mask_LR["nav_lon"].values),
-                }
+                nav_lat = file_mask_LR['nav_lat'],
+                nav_lon = file_mask_LR['nav_lon'],
             )
 
             # print(f"data shape: {data.shape}, b shape after data creation: {b.shape}")
